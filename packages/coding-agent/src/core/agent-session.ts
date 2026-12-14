@@ -59,6 +59,15 @@ import {
 } from "@earendil-works/pi-ai/compat";
 import { getThemeByName, theme } from "../modes/interactive/theme/theme.ts";
 import { stripFrontmatter } from "../utils/frontmatter.ts";
+import {
+	applyExecutorMode,
+	type ExecutorMode,
+	executorMatrix,
+	initialExecutorMode,
+	normalizeExecutorMode,
+	setExecutorTools,
+	syncExecutorCatalog,
+} from "./executor-mode.ts";
 import { processImage } from "../utils/image-process.ts";
 import { sleep } from "../utils/sleep.ts";
 import { normalizeToolResultImages } from "../utils/tool-result-images.ts";
@@ -494,6 +503,8 @@ export class AgentSession {
 	private _baseToolDefinitions: Map<string, ToolDefinition> = new Map();
 	private _cwd: string;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
+	/** pi-executor-mode: 会话级执行模式（chat / work / off），跨轮保存。 */
+	private _executorMode: ExecutorMode = initialExecutorMode();
 	private _initialActiveToolNames?: string[];
 	/**
 	 * Tools of the restored or reloaded loadout that are not registered yet, such as tools of MCP
@@ -1610,6 +1621,41 @@ export class AgentSession {
 	 * Get the names of currently active tools, which are the tools declared to the model.
 	 * Tools with `codemode` or `deferred` exposure are callable from other tools without being active.
 	 */
+	/** pi-executor-mode: 当前执行模式。 */
+	getExecutorMode(): ExecutorMode {
+		return this._executorMode;
+	}
+
+	/** pi-executor-mode: 合法模式列表（含 off）。 */
+	getAvailableExecutorModes(): string[] {
+		return ["off", "chat", "work"];
+	}
+
+	/**
+	 * pi-executor-mode: 切换执行模式。改动从下一轮 _prepareRun 生效
+	 * （本轮的工具面已经发给模型了）。
+	 */
+	setExecutorMode(mode: unknown): { mode: ExecutorMode; previous: ExecutorMode; changed: boolean } {
+		const previous = this._executorMode;
+		const next = normalizeExecutorMode(mode);
+		this._executorMode = next;
+		if (next !== previous) {
+			this._emit({ type: "executor_mode", mode: next, previous } as never);
+		}
+		return { mode: next, previous, changed: next !== previous };
+	}
+
+	/** pi-executor-mode: 工具矩阵（全集 / 每模式可见与隐藏 / 交集与差集）。 */
+	getExecutorMatrix() {
+		return executorMatrix(this as never);
+	}
+
+	/** pi-executor-mode: 运行期启停某模式的工具；写 executor-tools.json，下一轮生效。 */
+	setExecutorTools(mode: string, changes: { add?: string[]; remove?: string[] }) {
+		const result = setExecutorTools(mode, changes?.add, changes?.remove);
+		return result.ok ? { ok: true as const } : { ok: false as const, error: result.error };
+	}
+
 	getActiveToolNames(): string[] {
 		return this.agent.state.tools.map((t) => t.name);
 	}
@@ -2064,6 +2110,13 @@ export class AgentSession {
 
 		const selectedToolsBefore = this._baseSystemPromptOptions.selectedTools;
 		const result = await this._extensionRunner.emitBeforeAgentStart(trigger, this._currentBaseSystemPromptOptions());
+		// pi-executor-mode: 模式裁定放在扩展之后 = 模式优先；改写 selectedTools 会让下面的
+		// handlerEditedTools 判定为 true，从而不被 live loadout 覆盖回去。
+		applyExecutorMode(
+			{ executorMode: this._executorMode },
+			result.systemPromptOptions as unknown as Record<string, unknown>,
+		);
+		syncExecutorCatalog(this as never);
 		// Handlers may edit event.systemPromptOptions.selectedTools or call setActiveTools(),
 		// which updates the live loadout instead. An explicit edit wins; otherwise the live
 		// loadout is authoritative, so a setActiveTools() call is not undone here.
@@ -3670,6 +3723,21 @@ export class AgentSession {
 				getAllTools: () => this.getAllTools(),
 				getSettings: () => this.settingsManager.getSettings(),
 				setActiveTools: (toolNames) => this.setActiveToolsByName(toolNames),
+				// pi-executor-mode
+				getExecutorMode: () => this.getExecutorMode(),
+				getAvailableExecutorModes: () => this.getAvailableExecutorModes(),
+				setExecutorMode: (mode: unknown) => this.setExecutorMode(mode),
+				getExecutorTools: (mode?: string) => {
+					const matrix = executorMatrix(this as never);
+					const m = normalizeExecutorMode(mode);
+					return m === "chat" || m === "work" ? matrix.per[m] : null;
+				},
+				getExecutorMatrix: () => executorMatrix(this as never),
+				setExecutorTools: (mode: unknown, changes: { add?: string[]; remove?: string[] }) => {
+					const r = setExecutorTools(mode, changes?.add, changes?.remove);
+					if (!r.ok) throw new Error(r.error ?? "set executor tools failed");
+					return executorMatrix(this as never);
+				},
 				refreshTools: () => this._refreshToolRegistry(),
 				getCommands,
 				setModel: async (model) => {

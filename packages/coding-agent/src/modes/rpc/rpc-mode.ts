@@ -477,6 +477,7 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 					autoCompactionEnabled: session.autoCompactionEnabled,
 					messageCount: session.messages.length,
 					pendingMessageCount: session.pendingMessageCount,
+					executorMode: session.getExecutorMode(),
 				};
 				return success(id, "get_state", state);
 			}
@@ -685,6 +686,31 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			// =================================================================
 			// Commands (available for invocation via prompt)
 			// =================================================================
+
+			// Executor mode (chat / work)
+			case "set_executor_mode": {
+				return success(id, "set_executor_mode", session.setExecutorMode(command.mode));
+			}
+
+			case "get_executor_mode": {
+				return success(id, "get_executor_mode", {
+					mode: session.getExecutorMode(),
+					modes: session.getAvailableExecutorModes(),
+				});
+			}
+
+			case "get_executor_tools": {
+				return success(id, "get_executor_tools", session.getExecutorMatrix());
+			}
+
+			case "set_executor_tools": {
+				const result = session.setExecutorTools(command.mode, {
+					add: command.add,
+					remove: command.remove,
+				});
+				if (!result.ok) return error(id, "set_executor_tools", result.error ?? "failed");
+				return success(id, "set_executor_tools", session.getExecutorMatrix());
+			}
 
 			case "get_commands": {
 				const commands: RpcSlashCommand[] = [];

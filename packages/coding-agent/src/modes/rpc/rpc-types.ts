@@ -29,6 +29,12 @@ export type RpcCommand =
 	// State
 	| { id?: string; type: "get_state" }
 
+	// Executor mode (chat / work)
+	| { id?: string; type: "set_executor_mode"; mode: string }
+	| { id?: string; type: "get_executor_mode" }
+	| { id?: string; type: "get_executor_tools"; mode?: string }
+	| { id?: string; type: "set_executor_tools"; mode: string; add?: string[]; remove?: string[] }
+
 	// Model
 	| { id?: string; type: "set_model"; provider: string; modelId: string }
 	| { id?: string; type: "cycle_model" }
@@ -136,6 +142,12 @@ export type RpcResponse =
 
 	// State
 	| { id?: string; type: "response"; command: "get_state"; success: true; data: RpcSessionState }
+
+	// Executor mode (chat / work)
+	| { id?: string; type: "response"; command: "set_executor_mode"; success: true; data: { mode: string; previous: string; changed: boolean } }
+	| { id?: string; type: "response"; command: "get_executor_mode"; success: true; data: { mode: string; modes: string[] } }
+	| { id?: string; type: "response"; command: "get_executor_tools"; success: true; data: Record<string, unknown> }
+	| { id?: string; type: "response"; command: "set_executor_tools"; success: true; data: Record<string, unknown> }
 
 	// Model
 	| {

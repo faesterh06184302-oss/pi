@@ -199,6 +199,12 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		setModel: () => Promise.reject(new Error("Extension runtime not initialized")),
 		getThinkingLevel: notInitialized,
 		setThinkingLevel: notInitialized,
+		getExecutorMode: notInitialized,
+		getAvailableExecutorModes: notInitialized,
+		setExecutorMode: notInitialized,
+		getExecutorTools: notInitialized,
+		getExecutorMatrix: notInitialized,
+		setExecutorTools: notInitialized,
 		flagValues: new Map(),
 		pendingProviderRegistrations: [],
 		pendingNativeProviderRegistrations: [],
@@ -472,6 +478,37 @@ function createExtensionAPI(
 		getSettings() {
 			assertActive();
 			return runtime.getSettings();
+		},
+
+		// pi-executor-mode
+		getExecutorMode(): "off" | "chat" | "work" {
+			assertActive();
+			return (runtime as any).getExecutorMode();
+		},
+
+		getAvailableExecutorModes(): string[] {
+			assertActive();
+			return (runtime as any).getAvailableExecutorModes();
+		},
+
+		setExecutorMode(mode: unknown) {
+			assertActive();
+			return (runtime as any).setExecutorMode(mode);
+		},
+
+		getExecutorTools(mode?: string) {
+			assertActive();
+			return (runtime as any).getExecutorTools(mode);
+		},
+
+		getExecutorMatrix() {
+			assertActive();
+			return (runtime as any).getExecutorMatrix();
+		},
+
+		setExecutorTools(mode: string, changes: { add?: string[]; remove?: string[] }) {
+			assertActive();
+			return (runtime as any).setExecutorTools(mode, changes);
 		},
 
 		setActiveTools(toolNames: string[]): void {

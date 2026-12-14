@@ -1872,6 +1872,44 @@ export interface ExtensionAPI {
 	 */
 	setActiveTools(toolNames: string[]): void;
 
+	// =========================================================================
+	// Executor mode (chat / work)
+	// =========================================================================
+
+	/** Current executor mode: chat, work, or off. */
+	getExecutorMode(): "off" | "chat" | "work";
+
+	/** Valid executor modes, including off. */
+	getAvailableExecutorModes(): string[];
+
+	/** Switch executor mode. Takes effect from the next run, not the current one. */
+	setExecutorMode(mode: unknown): { mode: "off" | "chat" | "work"; previous: "off" | "chat" | "work"; changed: boolean };
+
+	/** Visible and hidden tools for one mode, or null for an unknown mode. */
+	getExecutorTools(mode?: string): { visible: string[]; hidden: string[] } | null;
+
+	/** Full tool matrix: all tools, per-mode visible/hidden, shared and exclusive sets. */
+	getExecutorMatrix(): {
+		mode: "off" | "chat" | "work";
+		modes: readonly string[];
+		all: string[];
+		per: Record<"chat" | "work", { visible: string[]; hidden: string[] }>;
+		shared: string[];
+		exclusive: Record<"chat" | "work", string[]>;
+		overrides: Partial<Record<"chat" | "work", string[]>>;
+	};
+
+	/** Enable (add) or disable (remove) tools for one mode; persists to executor-tools.json. */
+	setExecutorTools(mode: string, changes: { add?: string[]; remove?: string[] }): {
+		mode: "off" | "chat" | "work";
+		modes: readonly string[];
+		all: string[];
+		per: Record<"chat" | "work", { visible: string[]; hidden: string[] }>;
+		shared: string[];
+		exclusive: Record<"chat" | "work", string[]>;
+		overrides: Partial<Record<"chat" | "work", string[]>>;
+	};
+
 	/** Get available slash commands in the current session. */
 	getCommands(): SlashCommandInfo[];
 

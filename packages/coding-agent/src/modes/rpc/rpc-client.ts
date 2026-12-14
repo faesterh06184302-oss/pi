@@ -455,6 +455,27 @@ export class RpcClient {
 	/**
 	 * Get available commands (extension commands, prompt templates, skills).
 	 */
+	// pi-executor-mode
+	async setExecutorMode(mode: string) {
+		const response = await this.send({ type: "set_executor_mode", mode });
+		return this.getData(response);
+	}
+
+	async getExecutorMode() {
+		const response = await this.send({ type: "get_executor_mode" });
+		return this.getData(response);
+	}
+
+	async getExecutorTools(mode?: string) {
+		const response = await this.send({ type: "get_executor_tools", mode });
+		return this.getData(response);
+	}
+
+	async setExecutorTools(mode: string, changes: { add?: string[]; remove?: string[] }) {
+		const response = await this.send({ type: "set_executor_tools", mode, add: changes?.add, remove: changes?.remove });
+		return this.getData(response);
+	}
+
 	async getCommands(): Promise<RpcSlashCommand[]> {
 		const response = await this.send({ type: "get_commands" });
 		return this.getData<{ commands: RpcSlashCommand[] }>(response).commands;

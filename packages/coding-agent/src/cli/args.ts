@@ -203,6 +203,17 @@ export function parseArgs(args: string[]): Args {
 			} else {
 				result.tools = tools;
 			}
+		} else if (arg === "--executor-mode" && i + 1 < args.length) {
+			const mode = args[++i].trim().toLowerCase();
+			// pi-executor-mode: 只认 chat / work / off；写进 env，session 构造时读取。
+			if (mode !== "chat" && mode !== "work" && mode !== "off") {
+				result.diagnostics.push({
+					type: "error",
+					message: `Invalid executor mode "${mode}". Valid values: chat, work, off`,
+				});
+			} else {
+				process.env.PI_EXECUTOR_MODE = mode;
+			}
 		} else if ((arg === "--exclude-tools" || arg === "-xt") && i + 1 < args.length) {
 			result.excludeTools = args[++i]
 				.split(",")
@@ -372,6 +383,7 @@ ${chalk.bold("Options:")}
                                  Keeps MCP tools unless an entry starts with mcp__
                                  Only +name/-name entries add to or remove from the defaults
   --exclude-tools, -xt <tools>   Comma-separated denylist of tool names or patterns (*) to disable
+  --executor-mode <mode>         chat | work | off (default: off; chat keeps a read-only bash)
                                  Applies to all tools, MCP tools included
   --thinking <level>             Set thinking level: off, minimal, low, medium, high, xhigh, max
   --extension, -e <path>         Load an extension file or builtin:<name> (can be used multiple times)
