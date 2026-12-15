@@ -11,7 +11,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Args } from "../../cli/args.ts";
-import { getAgentDir } from "../../config.ts";
+import { CONFIG_DIR_NAME, getAgentDir } from "../../config.ts";
 import { SettingsManager, type SettingsScope } from "../settings-manager.ts";
 import { isRecord } from "./common.ts";
 
@@ -112,7 +112,7 @@ export function validateAgentProfile(value: unknown): AgentProfile {
 
 /** The effective profiles (global settings merged with trusted project settings). */
 export function getProfiles(options: ProfilesApiOptions = {}): ProfilesSnapshot {
-	const { agentDir, settingsManager } = resolveOptions(options);
+	const { cwd, agentDir, settingsManager } = resolveOptions(options);
 	const raw = settingsManager.getSettings().profiles ?? {};
 	const profiles: Record<string, AgentProfile> = {};
 	for (const [name, value] of Object.entries(raw)) {
@@ -122,7 +122,7 @@ export function getProfiles(options: ProfilesApiOptions = {}): ProfilesSnapshot 
 		profiles,
 		sources: {
 			globalPath: join(agentDir, "settings.json"),
-			projectPath: join(process.cwd(), ".pi", "settings.json"),
+			projectPath: join(cwd, CONFIG_DIR_NAME, "settings.json"),
 		},
 	};
 }
