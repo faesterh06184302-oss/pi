@@ -13,6 +13,37 @@
 
 import * as crypto from "node:crypto";
 import type { AgentSessionRuntime } from "../../core/agent-session-runtime.ts";
+import { createBackup, deleteBackup, listBackups, restoreBackup } from "../../core/api/backups.ts";
+import { deleteCronJob, listCronJobs, runCronJob, saveCronJob } from "../../core/api/cron.ts";
+import {
+	checkPackageUpdates,
+	installPackage,
+	listExtensionsSnapshot,
+	removePackage,
+	setExtensionEnabled,
+	updatePackages,
+} from "../../core/api/extensions.ts";
+import { readLogs } from "../../core/api/logs.ts";
+import {
+	readMcpConfig,
+	removeMcpServer,
+	setMcpServerEnabled,
+	testMcpServer,
+	writeMcpServer,
+} from "../../core/api/mcp.ts";
+import { readPromptConfig, writePromptConfig } from "../../core/api/prompt-config.ts";
+import {
+	listProvidersSnapshot,
+	removeProviderConfig,
+	saveProviderConfig,
+	setDefaultModel,
+	setProviderCredential,
+	testProvider,
+} from "../../core/api/providers.ts";
+import { deleteSessionFile, listSessions, renameSession } from "../../core/api/sessions.ts";
+import { getSettingsSnapshot, updateSettings } from "../../core/api/settings.ts";
+import { deleteSkill, listSkills, readSkillFile, saveSkill } from "../../core/api/skills.ts";
+import { aggregateSessionStats, getVersionInfo } from "../../core/api/stats.ts";
 import type {
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
@@ -25,6 +56,7 @@ import {
 	waitForRawStdoutBackpressure,
 	writeRawStdout,
 } from "../../core/output-guard.ts";
+import { isToolModifier } from "../../core/settings-manager.ts";
 import { killTrackedDetachedChildren } from "../../utils/shell.ts";
 import { writeDiagnosticsToStderr } from "../diagnostics-stderr.ts";
 import { type Theme, theme } from "../interactive/theme/theme.ts";
@@ -717,6 +749,553 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 				}
 
 				return success(id, "get_commands", { commands });
+			}
+
+			// =================================================================
+			// Standard pi API: sessions
+			// =================================================================
+
+			case "list_sessions": {
+				const result = await listSessions({
+					cwd: command.cwd ?? session.sessionManager.getCwd(),
+					sessionDir: command.sessionDir,
+					scope: command.scope,
+					limit: command.limit,
+					offset: command.offset,
+				});
+				return success(id, "list_sessions", result);
+			}
+
+			case "rename_session": {
+				const result = renameSession(command.sessionPath, command.name);
+				return success(id, "rename_session", result);
+			}
+
+			case "delete_session": {
+				deleteSessionFile(command.sessionPath, { activeSessionFile: session.sessionFile });
+				return success(id, "delete_session", { deleted: true, sessionPath: command.sessionPath });
+			}
+
+			// =================================================================
+			// Standard pi API: settings
+			// =================================================================
+
+			case "get_settings": {
+				const snapshot = getSettingsSnapshot({
+					cwd: session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "get_settings", snapshot);
+			}
+
+			case "update_settings": {
+				const result = await updateSettings(
+					{ scope: command.scope, patch: command.patch },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "update_settings", result);
+			}
+
+			// =================================================================
+			// Standard pi API: providers
+			// =================================================================
+
+			case "get_providers": {
+				const snapshot = await listProvidersSnapshot({
+					cwd: session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					modelRuntime: session.modelRuntime,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "get_providers", snapshot);
+			}
+
+			case "save_provider": {
+				const result = await saveProviderConfig(
+					{ provider: command.provider, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						modelRuntime: session.modelRuntime,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "save_provider", result);
+			}
+
+			case "delete_provider": {
+				const result = await removeProviderConfig(command.providerId, {
+					cwd: session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					modelRuntime: session.modelRuntime,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "delete_provider", result);
+			}
+
+			case "test_provider": {
+				const result = await testProvider(
+					{ providerId: command.providerId, modelId: command.modelId, prompt: command.prompt },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						modelRuntime: session.modelRuntime,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "test_provider", result);
+			}
+
+			case "set_default_model": {
+				const result = await setDefaultModel(
+					{ provider: command.provider, modelId: command.modelId },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "set_default_model", result);
+			}
+
+			case "set_provider_credential": {
+				const result = await setProviderCredential(
+					{ providerId: command.providerId, apiKey: command.apiKey },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						modelRuntime: session.modelRuntime,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "set_provider_credential", result);
+			}
+
+			// =================================================================
+			// Standard pi API: tools
+			// =================================================================
+
+			case "get_tools": {
+				const active = session.getActiveToolNames();
+				const callable = new Set(session.getCallableToolNames());
+				const activeSet = new Set(active);
+				const tools = session.getAllTools().map((tool) => ({
+					name: tool.name,
+					description: tool.description,
+					active: activeSet.has(tool.name),
+					callable: callable.has(tool.name),
+					source: tool.sourceInfo,
+					exposure: tool.exposure,
+					...(tool.annotations ? { annotations: tool.annotations } : {}),
+				}));
+				return success(id, "get_tools", { tools, active });
+			}
+
+			case "set_active_tools": {
+				if (command.tools !== undefined && (command.add !== undefined || command.remove !== undefined)) {
+					return error(id, "set_active_tools", "Use either tools or add/remove, not both");
+				}
+				const known = new Set(session.getAllTools().map((tool) => tool.name));
+				const current = session.getActiveToolNames();
+				let next: string[];
+				if (command.tools !== undefined) {
+					const unknown = command.tools.filter((name) => !known.has(name));
+					if (unknown.length > 0) {
+						return error(id, "set_active_tools", `Unknown tool(s): ${unknown.join(", ")}`);
+					}
+					next = [...new Set(command.tools)];
+				} else {
+					const add = command.add ?? [];
+					const remove = command.remove ?? [];
+					const unknown = [...add, ...remove].filter((name) => !known.has(name));
+					if (unknown.length > 0) {
+						return error(id, "set_active_tools", `Unknown tool(s): ${unknown.join(", ")}`);
+					}
+					const removeSet = new Set(remove);
+					next = [...new Set([...current.filter((name) => !removeSet.has(name)), ...add])];
+				}
+				const before = new Set(current);
+				const after = new Set(next);
+				let persisted = false;
+				if (command.persist) {
+					const settingsManager = runtimeHost.services.settingsManager;
+					const added = next.filter((name) => !before.has(name));
+					const removed = current.filter((name) => !after.has(name));
+					const changed = new Set([...added, ...removed]);
+					const entries = (settingsManager.getGlobalSettings().defaultTools ?? []).filter(
+						(entry) => !(isToolModifier(entry) && changed.has(entry.slice(1))),
+					);
+					entries.push(...added.map((name) => `+${name}`), ...removed.map((name) => `-${name}`));
+					settingsManager.updateSettings({ defaultTools: entries }, "global");
+					await settingsManager.flush();
+					persisted = true;
+				}
+				session.setActiveToolsByName(next);
+				return success(id, "set_active_tools", { active: session.getActiveToolNames(), persisted });
+			}
+
+			// =================================================================
+			// Standard pi API: skills
+			// =================================================================
+
+			case "get_skills": {
+				const result = listSkills({
+					cwd: command.cwd ?? session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					resourceLoader: session.resourceLoader,
+				});
+				return success(id, "get_skills", result);
+			}
+
+			case "read_skill_file": {
+				const result = readSkillFile(
+					{ name: command.name, file: command.file },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+					},
+				);
+				return success(id, "read_skill_file", result);
+			}
+
+			case "save_skill": {
+				const result = saveSkill(
+					{
+						name: command.name,
+						files: command.files,
+						content: command.content,
+						scope: command.scope,
+					},
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+					},
+				);
+				if (command.reload) await session.reload();
+				return success(id, "save_skill", result);
+			}
+
+			case "delete_skill": {
+				const result = deleteSkill(
+					{ name: command.name, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+					},
+				);
+				if (command.reload) await session.reload();
+				return success(id, "delete_skill", result);
+			}
+
+			// =================================================================
+			// Standard pi API: extensions, packages
+			// =================================================================
+
+			case "get_extensions": {
+				const result = listExtensionsSnapshot({
+					cwd: command.cwd ?? session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					resourceLoader: session.resourceLoader,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "get_extensions", result);
+			}
+
+			case "set_extension_enabled": {
+				const result = await setExtensionEnabled(
+					{
+						name: command.name,
+						path: command.path,
+						enabled: command.enabled,
+						scope: command.scope,
+					},
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "set_extension_enabled", result);
+			}
+
+			case "reload_resources": {
+				await session.reload();
+				const loader = session.resourceLoader;
+				const extensions = loader.getExtensions();
+				const diagnostics: Array<{ type: string; message: string; path?: string }> = [];
+				for (const item of extensions.errors) {
+					diagnostics.push({ type: "error", message: item.error, path: item.path });
+				}
+				for (const item of extensions.warnings ?? []) {
+					diagnostics.push({ type: "warning", message: item.warning, path: item.path });
+				}
+				for (const item of loader.getSkills().diagnostics) {
+					diagnostics.push({
+						type: item.type,
+						message: item.message,
+						...(item.path ? { path: item.path } : {}),
+					});
+				}
+				return success(id, "reload_resources", { reloaded: true, diagnostics });
+			}
+
+			case "install_package": {
+				const result = await installPackage(
+					{ source: command.source, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				await session.reload();
+				return success(id, "install_package", result);
+			}
+
+			case "remove_package": {
+				const result = await removePackage(
+					{ source: command.source, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				await session.reload();
+				return success(id, "remove_package", result);
+			}
+
+			case "update_packages": {
+				const result = await updatePackages(
+					{ source: command.source },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						resourceLoader: session.resourceLoader,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				await session.reload();
+				return success(id, "update_packages", result);
+			}
+
+			case "check_package_updates": {
+				const result = await checkPackageUpdates({
+					cwd: session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					resourceLoader: session.resourceLoader,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "check_package_updates", result);
+			}
+
+			// =================================================================
+			// Standard pi API: MCP servers
+			// =================================================================
+
+			case "get_mcp_servers": {
+				const result = readMcpConfig({
+					cwd: command.cwd ?? session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "get_mcp_servers", result);
+			}
+
+			case "save_mcp_server": {
+				const result = writeMcpServer(
+					{ name: command.name, config: command.config, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "save_mcp_server", result);
+			}
+
+			case "delete_mcp_server": {
+				const result = removeMcpServer(
+					{ name: command.name, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "delete_mcp_server", result);
+			}
+
+			case "set_mcp_server_enabled": {
+				const result = setMcpServerEnabled(
+					{ name: command.name, enabled: command.enabled, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "set_mcp_server_enabled", result);
+			}
+
+			case "test_mcp_server": {
+				const result = await testMcpServer(
+					{ name: command.name, config: command.config },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "test_mcp_server", result);
+			}
+
+			// =================================================================
+			// Standard pi API: prompt layers
+			// =================================================================
+
+			case "get_prompt_config": {
+				const result = readPromptConfig({
+					cwd: command.cwd ?? session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					settingsManager: runtimeHost.services.settingsManager,
+					resourceLoader: session.resourceLoader,
+				});
+				return success(id, "get_prompt_config", result);
+			}
+
+			case "set_prompt_config": {
+				const result = writePromptConfig(
+					{
+						scope: command.scope,
+						systemPrompt: command.systemPrompt,
+						appendSystemPrompt: command.appendSystemPrompt,
+					},
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				await session.reload();
+				return success(id, "set_prompt_config", result);
+			}
+
+			// =================================================================
+			// Standard pi API: version, stats, diagnostics, logs, backups
+			// =================================================================
+
+			case "get_version": {
+				return success(id, "get_version", getVersionInfo());
+			}
+
+			case "get_stats": {
+				const result = await aggregateSessionStats({
+					cwd: command.cwd ?? session.sessionManager.getCwd(),
+					scope: command.scope,
+					since: command.since,
+				});
+				return success(id, "get_stats", result);
+			}
+
+			case "get_diagnostics": {
+				const runtime = runtimeHost.takeUnreportedDiagnostics().map((item) => ({
+					type: item.type,
+					message: item.message,
+				}));
+				const loader = session.resourceLoader;
+				const extensions = loader.getExtensions();
+				const settingsErrors = runtimeHost.services.settingsManager.drainErrors().map((item) => ({
+					scope: item.scope,
+					message: item.error.message,
+					...(item.path ? { path: item.path } : {}),
+				}));
+				const diagnostics = {
+					runtime,
+					extensions: {
+						errors: extensions.errors,
+						warnings: extensions.warnings ?? [],
+					},
+					resources: {
+						skills: loader.getSkills().diagnostics.map((item) => ({
+							type: item.type,
+							message: item.message,
+							...(item.path ? { path: item.path } : {}),
+						})),
+					},
+					session: {
+						...(runtimeHost.modelFallbackMessage
+							? { modelFallbackMessage: runtimeHost.modelFallbackMessage }
+							: {}),
+					},
+					settings: { errors: settingsErrors },
+				};
+				return success(id, "get_diagnostics", diagnostics);
+			}
+
+			case "get_logs": {
+				const result = readLogs(
+					{ source: command.source, lines: command.lines, since: command.since },
+					{ agentDir: runtimeHost.services.agentDir },
+				);
+				return success(id, "get_logs", result);
+			}
+
+			case "get_cron_jobs": {
+				const result = listCronJobs({
+					type: command.kind,
+					agentDir: runtimeHost.services.agentDir,
+				});
+				return success(id, "get_cron_jobs", result);
+			}
+
+			case "save_cron_job": {
+				const result = await saveCronJob({ job: command.job }, { agentDir: runtimeHost.services.agentDir });
+				return success(id, "save_cron_job", result);
+			}
+
+			case "delete_cron_job": {
+				const result = await deleteCronJob({ id: command.jobId }, { agentDir: runtimeHost.services.agentDir });
+				return success(id, "delete_cron_job", result);
+			}
+
+			case "run_cron_job": {
+				const result = await runCronJob({ id: command.jobId }, { agentDir: runtimeHost.services.agentDir });
+				return success(id, "run_cron_job", result);
+			}
+
+			case "list_backups": {
+				const result = listBackups({ agentDir: runtimeHost.services.agentDir });
+				return success(id, "list_backups", result);
+			}
+
+			case "create_backup": {
+				const result = createBackup(
+					{ includes: command.includes, note: command.note },
+					{ agentDir: runtimeHost.services.agentDir },
+				);
+				return success(id, "create_backup", result);
+			}
+
+			case "restore_backup": {
+				const result = restoreBackup({ name: command.name }, { agentDir: runtimeHost.services.agentDir });
+				return success(id, "restore_backup", result);
+			}
+
+			case "delete_backup": {
+				const result = deleteBackup({ name: command.name }, { agentDir: runtimeHost.services.agentDir });
+				return success(id, "delete_backup", result);
 			}
 
 			default: {

@@ -83,6 +83,23 @@ function deepMergeObjects(base: Record<string, unknown>, overrides: Record<strin
 	return result;
 }
 
+/** Apply a partial patch: objects merge recursively, arrays replace, null deletes the key. */
+function applySettingsPatch(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+	const next = { ...base };
+	for (const [key, value] of Object.entries(patch)) {
+		if (value === null) {
+			delete next[key];
+			continue;
+		}
+		const baseValue = next[key];
+		next[key] =
+			isMergeableObject(value) && isMergeableObject(baseValue)
+				? applySettingsPatch(baseValue, value)
+				: structuredClone(value);
+	}
+	return next;
+}
+
 /** Tools enabled at startup when `defaultTools` does not change them. */
 export const DEFAULT_TOOL_NAMES: readonly string[] = ["read", "bash", "edit", "write"];
 
@@ -544,6 +561,50 @@ export class SettingsManager {
 	/** Apply additional overrides on top of current settings */
 	applyOverrides(overrides: Partial<Settings>): void {
 		this.settings = deepMergeSettings(this.settings, overrides);
+	}
+
+	/**
+	 * Deep-merge a partial update into one settings scope and persist it.
+	 *
+	 * Objects merge recursively, arrays replace, null deletes the key. Keys rejected by
+	 * `allowedKeys` are skipped and reported instead of being written to the file.
+	 */
+	updateSettings(
+		partial: Partial<Settings>,
+		scope: SettingsScope = "global",
+		allowedKeys?: ReadonlySet<string>,
+	): { applied: string[]; ignored: string[] } {
+		if (scope === "project") {
+			this.assertProjectTrustedForWrite();
+		}
+		const applied: string[] = [];
+		const ignored: string[] = [];
+		const patch: Record<string, unknown> = {};
+		for (const [key, value] of Object.entries(partial as Record<string, unknown>)) {
+			if (allowedKeys && !allowedKeys.has(key)) {
+				ignored.push(key);
+				continue;
+			}
+			patch[key] = value;
+			applied.push(key);
+		}
+		if (applied.length === 0) {
+			return { applied, ignored };
+		}
+		if (scope === "global") {
+			this.globalSettings = applySettingsPatch(this.globalSettings as Record<string, unknown>, patch) as Settings;
+			for (const key of applied) {
+				this.markModified(key as keyof Settings);
+			}
+			this.save();
+		} else {
+			const next = applySettingsPatch(this.projectSettings as Record<string, unknown>, patch) as Settings;
+			for (const key of applied) {
+				this.markProjectModified(key as keyof Settings);
+			}
+			this.saveProjectSettings(next);
+		}
+		return { applied, ignored };
 	}
 
 	/** Mark a global field as modified during this session */

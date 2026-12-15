@@ -23,6 +23,117 @@ export {
 	parseSkillBlock,
 	type SessionStats,
 } from "./core/agent-session.ts";
+export {
+	type BackupManifest,
+	createBackup,
+	DEFAULT_BACKUP_INCLUDES,
+	deleteBackup,
+	listBackups,
+	restoreBackup,
+} from "./core/api/backups.ts";
+export {
+	type CronApiOptions,
+	type CronDaemonStatus,
+	type CronJob,
+	type CronJobsResult,
+	deleteCronJob,
+	listCronJobs,
+	runCronJob,
+	type SaveCronJobInput,
+	saveCronJob,
+} from "./core/api/cron.ts";
+export {
+	checkPackageUpdates,
+	type ExtensionSummary,
+	type ExtensionsApiOptions,
+	type ExtensionsSnapshot,
+	installPackage,
+	listExtensionsSnapshot,
+	type PackageSummary,
+	removePackage,
+	setExtensionEnabled,
+	updatePackages,
+} from "./core/api/extensions.ts";
+export {
+	type LogLine,
+	type ReadLogsInput,
+	type ReadLogsResult,
+	readLogs,
+} from "./core/api/logs.ts";
+export {
+	type McpApiOptions,
+	type McpServerSummary,
+	type McpServersResult,
+	readMcpConfig,
+	removeMcpServer,
+	setMcpServerEnabled,
+	type TestMcpServerResult,
+	testMcpServer,
+	writeMcpServer,
+} from "./core/api/mcp.ts";
+export {
+	type PromptConfigApiOptions,
+	readPromptConfig,
+	writePromptConfig,
+} from "./core/api/prompt-config.ts";
+export {
+	listProvidersSnapshot,
+	type ProviderInput,
+	type ProviderModelSummary,
+	type ProviderSummary,
+	type ProvidersApiOptions,
+	type ProvidersSnapshot,
+	type RemoveProviderResult,
+	removeProviderConfig,
+	type SaveProviderInput,
+	type SaveProviderResult,
+	saveProviderConfig,
+	setDefaultModel,
+	setProviderCredential,
+	testProvider,
+} from "./core/api/providers.ts";
+export {
+	deleteSessionFile,
+	type ListSessionsOptions,
+	type ListSessionsResult,
+	listSessions,
+	renameSession,
+	type SessionSummary,
+} from "./core/api/sessions.ts";
+// Standard pi API: settings, sessions, providers, skills, extensions, MCP, prompt layers, stats
+export {
+	getKnownSettingKeys,
+	getSettingsSnapshot,
+	type SettingsApiOptions,
+	type SettingsDiagnostic,
+	type SettingsSnapshot,
+	type UpdateSettingsInput,
+	type UpdateSettingsResult,
+	updateSettings,
+} from "./core/api/settings.ts";
+export {
+	type DeleteSkillInput,
+	deleteSkill,
+	type ListSkillsResult,
+	listSkills,
+	type ReadSkillFileInput,
+	type ReadSkillFileResult,
+	readSkillFile,
+	type SaveSkillFile,
+	type SaveSkillInput,
+	type SaveSkillResult,
+	type SkillSummary,
+	type SkillsApiOptions,
+	saveSkill,
+} from "./core/api/skills.ts";
+export {
+	type AggregateStatsOptions,
+	type AggregateStatsResult,
+	aggregateSessionStats,
+	getVersionInfo,
+	type ProviderStats,
+	type VersionInfo,
+} from "./core/api/stats.ts";
 export { readStoredCredential } from "./core/auth-storage.ts";
 export type { CacheWarmingDecision, CacheWarmingStatus } from "./core/cache-warmer.ts";
 // Compaction

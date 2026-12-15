@@ -8,8 +8,26 @@
 import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ImageContent, Model } from "@earendil-works/pi-ai";
 import type { PromptDisposition, QueuedInputDisposition, SessionStats } from "../../core/agent-session.ts";
+import type { BackupManifest } from "../../core/api/backups.ts";
+import type { CronJob, CronJobsResult } from "../../core/api/cron.ts";
+import type { ExtensionsSnapshot, SetExtensionEnabledResult } from "../../core/api/extensions.ts";
+import type { ReadLogsResult } from "../../core/api/logs.ts";
+import type { McpServerSummary, McpServersResult, TestMcpServerResult } from "../../core/api/mcp.ts";
+import type { PromptConfigResult, WritePromptConfigResult } from "../../core/api/prompt-config.ts";
+import type {
+	ProvidersSnapshot,
+	RemoveProviderResult,
+	SaveProviderResult,
+	SetProviderCredentialResult,
+	TestProviderResult,
+} from "../../core/api/providers.ts";
+import type { ListSessionsResult } from "../../core/api/sessions.ts";
+import type { SettingsSnapshot, UpdateSettingsResult } from "../../core/api/settings.ts";
+import type { ListSkillsResult, ReadSkillFileResult, SaveSkillResult } from "../../core/api/skills.ts";
+import type { AggregateStatsResult, VersionInfo } from "../../core/api/stats.ts";
 import type { BashResult } from "../../core/bash-executor.ts";
 import type { CompactionResult } from "../../core/compaction/index.ts";
+import type { PackageUpdate } from "../../core/package-manager.ts";
 import type { SessionEntry, SessionTreeNode } from "../../core/session-manager.ts";
 import type { SourceInfo } from "../../core/source-info.ts";
 
@@ -71,7 +89,118 @@ export type RpcCommand =
 	| { id?: string; type: "get_messages" }
 
 	// Commands (available for invocation via prompt)
-	| { id?: string; type: "get_commands" };
+	| { id?: string; type: "get_commands" }
+
+	// =================================================================
+	// Standard pi API: sessions
+	// =================================================================
+	| {
+			id?: string;
+			type: "list_sessions";
+			cwd?: string;
+			sessionDir?: string;
+			scope?: "cwd" | "all";
+			limit?: number;
+			offset?: number;
+	  }
+	| { id?: string; type: "rename_session"; sessionPath: string; name: string }
+	| { id?: string; type: "delete_session"; sessionPath: string }
+
+	// Standard pi API: settings
+	| { id?: string; type: "get_settings" }
+	| { id?: string; type: "update_settings"; scope?: "user" | "project"; patch: Record<string, unknown> }
+
+	// Standard pi API: providers
+	| { id?: string; type: "get_providers" }
+	| { id?: string; type: "save_provider"; provider: { id: string; [key: string]: unknown }; scope?: "user" }
+	| { id?: string; type: "delete_provider"; providerId: string }
+	| { id?: string; type: "test_provider"; providerId: string; modelId?: string; prompt?: string }
+	| { id?: string; type: "set_default_model"; provider: string; modelId: string }
+	| { id?: string; type: "set_provider_credential"; providerId: string; apiKey?: string }
+
+	// Standard pi API: tools
+	| { id?: string; type: "get_tools" }
+	| {
+			id?: string;
+			type: "set_active_tools";
+			add?: string[];
+			remove?: string[];
+			tools?: string[];
+			persist?: boolean;
+	  }
+
+	// Standard pi API: skills
+	| { id?: string; type: "get_skills"; cwd?: string }
+	| { id?: string; type: "read_skill_file"; name: string; file?: string }
+	| {
+			id?: string;
+			type: "save_skill";
+			name: string;
+			files?: Array<{ path: string; content: string }>;
+			content?: string;
+			scope?: "user" | "project";
+			reload?: boolean;
+	  }
+	| { id?: string; type: "delete_skill"; name: string; scope?: "user" | "project"; reload?: boolean }
+
+	// Standard pi API: extensions and packages
+	| { id?: string; type: "get_extensions"; cwd?: string }
+	| {
+			id?: string;
+			type: "set_extension_enabled";
+			name?: string;
+			path?: string;
+			enabled: boolean;
+			scope?: "user" | "project";
+	  }
+	| { id?: string; type: "reload_resources"; reloadExtensions?: boolean }
+	| { id?: string; type: "install_package"; source: string; scope?: "user" | "project" }
+	| { id?: string; type: "remove_package"; source: string; scope?: "user" | "project" }
+	| { id?: string; type: "update_packages"; source?: string }
+	| { id?: string; type: "check_package_updates" }
+
+	// Standard pi API: MCP servers
+	| { id?: string; type: "get_mcp_servers"; cwd?: string }
+	| {
+			id?: string;
+			type: "save_mcp_server";
+			name: string;
+			config: Record<string, unknown>;
+			scope?: "user" | "project";
+	  }
+	| { id?: string; type: "delete_mcp_server"; name: string; scope?: "user" | "project" }
+	| {
+			id?: string;
+			type: "set_mcp_server_enabled";
+			name: string;
+			enabled: boolean;
+			scope?: "user" | "project";
+	  }
+	| { id?: string; type: "test_mcp_server"; name?: string; config?: Record<string, unknown> }
+
+	// Standard pi API: prompt layers
+	| { id?: string; type: "get_prompt_config"; cwd?: string }
+	| {
+			id?: string;
+			type: "set_prompt_config";
+			scope: "user" | "project";
+			systemPrompt?: string | null;
+			appendSystemPrompt?: string | null;
+	  }
+
+	// Standard pi API: stats, diagnostics, logs, backups
+	| { id?: string; type: "get_version" }
+	| { id?: string; type: "get_stats"; cwd?: string; scope?: "cwd" | "all"; since?: string }
+	| { id?: string; type: "get_diagnostics"; cwd?: string }
+	| { id?: string; type: "get_logs"; source?: "webui" | "debug" | "cron"; lines?: number; since?: string }
+	| { id?: string; type: "get_cron_jobs"; kind?: string }
+	| { id?: string; type: "save_cron_job"; job: Record<string, unknown> }
+	| { id?: string; type: "delete_cron_job"; jobId: string }
+	| { id?: string; type: "run_cron_job"; jobId: string }
+	| { id?: string; type: "list_backups" }
+	| { id?: string; type: "create_backup"; includes?: string[]; note?: string }
+	| { id?: string; type: "restore_backup"; name: string }
+	| { id?: string; type: "delete_backup"; name: string };
 
 // ============================================================================
 // RPC Slash Command (for get_commands response)
@@ -106,6 +235,20 @@ export interface RpcSessionState {
 	autoCompactionEnabled: boolean;
 	messageCount: number;
 	pendingMessageCount: number;
+}
+
+/** Aggregated diagnostics returned by `get_diagnostics`. */
+export interface RpcDiagnostics {
+	runtime: Array<{ type: string; message: string }>;
+	extensions: {
+		errors: Array<{ path: string; error: string }>;
+		warnings: Array<{ path: string; warning: string }>;
+	};
+	resources: {
+		skills: Array<{ type: string; message: string; path?: string }>;
+	};
+	session: { modelFallbackMessage?: string };
+	settings: { errors: Array<{ scope: string; message: string; path?: string }> };
 }
 
 // ============================================================================
@@ -239,6 +382,198 @@ export type RpcResponse =
 			command: "get_commands";
 			success: true;
 			data: { commands: RpcSlashCommand[] };
+	  }
+
+	// Standard pi API: sessions
+	| { id?: string; type: "response"; command: "list_sessions"; success: true; data: ListSessionsResult }
+	| {
+			id?: string;
+			type: "response";
+			command: "rename_session";
+			success: true;
+			data: { sessionPath: string; name: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "delete_session";
+			success: true;
+			data: { deleted: true; sessionPath: string };
+	  }
+
+	// Standard pi API: settings
+	| { id?: string; type: "response"; command: "get_settings"; success: true; data: SettingsSnapshot }
+	| { id?: string; type: "response"; command: "update_settings"; success: true; data: UpdateSettingsResult }
+
+	// Standard pi API: providers
+	| { id?: string; type: "response"; command: "get_providers"; success: true; data: ProvidersSnapshot }
+	| { id?: string; type: "response"; command: "save_provider"; success: true; data: SaveProviderResult }
+	| { id?: string; type: "response"; command: "delete_provider"; success: true; data: RemoveProviderResult }
+	| { id?: string; type: "response"; command: "test_provider"; success: true; data: TestProviderResult }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_default_model";
+			success: true;
+			data: { provider: string; modelId: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_provider_credential";
+			success: true;
+			data: SetProviderCredentialResult;
+	  }
+
+	// Standard pi API: tools
+	| {
+			id?: string;
+			type: "response";
+			command: "get_tools";
+			success: true;
+			data: {
+				tools: Array<{
+					name: string;
+					description: string;
+					active: boolean;
+					callable: boolean;
+					source?: SourceInfo;
+					exposure?: string;
+					annotations?: unknown;
+				}>;
+				active: string[];
+			};
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_active_tools";
+			success: true;
+			data: { active: string[]; persisted: boolean };
+	  }
+
+	// Standard pi API: skills
+	| { id?: string; type: "response"; command: "get_skills"; success: true; data: ListSkillsResult }
+	| { id?: string; type: "response"; command: "read_skill_file"; success: true; data: ReadSkillFileResult }
+	| { id?: string; type: "response"; command: "save_skill"; success: true; data: SaveSkillResult }
+	| { id?: string; type: "response"; command: "delete_skill"; success: true; data: { deleted: true } }
+
+	// Standard pi API: extensions and packages
+	| { id?: string; type: "response"; command: "get_extensions"; success: true; data: ExtensionsSnapshot }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_extension_enabled";
+			success: true;
+			data: SetExtensionEnabledResult;
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "reload_resources";
+			success: true;
+			data: { reloaded: true; diagnostics: Array<{ type: string; message: string; path?: string }> };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "install_package";
+			success: true;
+			data: { source: string; installedPath?: string; settings: unknown };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "remove_package";
+			success: true;
+			data: { removed: boolean; source: string };
+	  }
+	| { id?: string; type: "response"; command: "update_packages"; success: true; data: { updated: string[] } }
+	| {
+			id?: string;
+			type: "response";
+			command: "check_package_updates";
+			success: true;
+			data: { updates: PackageUpdate[] };
+	  }
+
+	// Standard pi API: MCP servers
+	| { id?: string; type: "response"; command: "get_mcp_servers"; success: true; data: McpServersResult }
+	| { id?: string; type: "response"; command: "save_mcp_server"; success: true; data: McpServerSummary }
+	| {
+			id?: string;
+			type: "response";
+			command: "delete_mcp_server";
+			success: true;
+			data: { deleted: true; name: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_mcp_server_enabled";
+			success: true;
+			data: McpServerSummary;
+	  }
+	| { id?: string; type: "response"; command: "test_mcp_server"; success: true; data: TestMcpServerResult }
+
+	// Standard pi API: prompt layers
+	| { id?: string; type: "response"; command: "get_prompt_config"; success: true; data: PromptConfigResult }
+	| {
+			id?: string;
+			type: "response";
+			command: "set_prompt_config";
+			success: true;
+			data: WritePromptConfigResult;
+	  }
+
+	// Standard pi API: stats, diagnostics, logs, backups
+	| { id?: string; type: "response"; command: "get_version"; success: true; data: VersionInfo }
+	| { id?: string; type: "response"; command: "get_stats"; success: true; data: AggregateStatsResult }
+	| { id?: string; type: "response"; command: "get_diagnostics"; success: true; data: RpcDiagnostics }
+	| { id?: string; type: "response"; command: "get_logs"; success: true; data: ReadLogsResult }
+	| { id?: string; type: "response"; command: "get_cron_jobs"; success: true; data: CronJobsResult }
+	| { id?: string; type: "response"; command: "save_cron_job"; success: true; data: { job: CronJob } }
+	| {
+			id?: string;
+			type: "response";
+			command: "delete_cron_job";
+			success: true;
+			data: { deleted: true; id: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "run_cron_job";
+			success: true;
+			data: { started: true; id: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "list_backups";
+			success: true;
+			data: { backups: BackupManifest[] };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "create_backup";
+			success: true;
+			data: { backup: BackupManifest };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "restore_backup";
+			success: true;
+			data: { restored: string[]; restartRequired: true; safetyBackup: string };
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "delete_backup";
+			success: true;
+			data: { deleted: true; name: string };
 	  }
 
 	// Error response (any command can fail)

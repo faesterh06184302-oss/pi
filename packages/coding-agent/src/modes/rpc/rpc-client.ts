@@ -8,6 +8,22 @@ import { type ChildProcess, spawn } from "node:child_process";
 import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { PromptDisposition, QueuedInputDisposition, SessionStats } from "../../core/agent-session.ts";
+import type { BackupManifest } from "../../core/api/backups.ts";
+import type { ExtensionsSnapshot, SetExtensionEnabledResult } from "../../core/api/extensions.ts";
+import type { ReadLogsResult } from "../../core/api/logs.ts";
+import type { McpServerSummary, McpServersResult, TestMcpServerResult } from "../../core/api/mcp.ts";
+import type { PromptConfigResult, WritePromptConfigResult } from "../../core/api/prompt-config.ts";
+import type {
+	ProvidersSnapshot,
+	RemoveProviderResult,
+	SaveProviderResult,
+	SetProviderCredentialResult,
+	TestProviderResult,
+} from "../../core/api/providers.ts";
+import type { ListSessionsResult } from "../../core/api/sessions.ts";
+import type { SettingsSnapshot, UpdateSettingsResult } from "../../core/api/settings.ts";
+import type { ListSkillsResult, ReadSkillFileResult, SaveSkillResult } from "../../core/api/skills.ts";
+import type { AggregateStatsResult, VersionInfo } from "../../core/api/stats.ts";
 import type { BashResult } from "../../core/bash-executor.ts";
 import type { CompactionResult } from "../../core/compaction/index.ts";
 import type { SessionEntry, SessionTreeNode } from "../../core/session-manager.ts";
@@ -458,6 +474,279 @@ export class RpcClient {
 	async getCommands(): Promise<RpcSlashCommand[]> {
 		const response = await this.send({ type: "get_commands" });
 		return this.getData<{ commands: RpcSlashCommand[] }>(response).commands;
+	}
+
+	// =========================================================================
+	// Standard pi API
+	// =========================================================================
+
+	async listSessions(
+		options: { cwd?: string; sessionDir?: string; scope?: "cwd" | "all"; limit?: number; offset?: number } = {},
+	): Promise<ListSessionsResult> {
+		const response = await this.send({ type: "list_sessions", ...options });
+		return this.getData(response);
+	}
+
+	async renameSession(sessionPath: string, name: string): Promise<{ sessionPath: string; name: string }> {
+		const response = await this.send({ type: "rename_session", sessionPath, name });
+		return this.getData(response);
+	}
+
+	async deleteSession(sessionPath: string): Promise<{ deleted: true; sessionPath: string }> {
+		const response = await this.send({ type: "delete_session", sessionPath });
+		return this.getData(response);
+	}
+
+	async getSettings(): Promise<SettingsSnapshot> {
+		const response = await this.send({ type: "get_settings" });
+		return this.getData(response);
+	}
+
+	async updateSettings(patch: Record<string, unknown>, scope?: "user" | "project"): Promise<UpdateSettingsResult> {
+		const response = await this.send({ type: "update_settings", scope, patch });
+		return this.getData(response);
+	}
+
+	async getProviders(): Promise<ProvidersSnapshot> {
+		const response = await this.send({ type: "get_providers" });
+		return this.getData(response);
+	}
+
+	async saveProvider(provider: { id: string; [key: string]: unknown }, scope?: "user"): Promise<SaveProviderResult> {
+		const response = await this.send({ type: "save_provider", provider, scope });
+		return this.getData(response);
+	}
+
+	async deleteProvider(providerId: string): Promise<RemoveProviderResult> {
+		const response = await this.send({ type: "delete_provider", providerId });
+		return this.getData(response);
+	}
+
+	async testProvider(input: { providerId: string; modelId?: string; prompt?: string }): Promise<TestProviderResult> {
+		const response = await this.send({ type: "test_provider", ...input });
+		return this.getData(response);
+	}
+
+	async setDefaultModel(provider: string, modelId: string): Promise<{ provider: string; modelId: string }> {
+		const response = await this.send({ type: "set_default_model", provider, modelId });
+		return this.getData(response);
+	}
+
+	async setProviderCredential(providerId: string, apiKey?: string): Promise<SetProviderCredentialResult> {
+		const response = await this.send({ type: "set_provider_credential", providerId, apiKey });
+		return this.getData(response);
+	}
+
+	async getTools(): Promise<{
+		tools: Array<{
+			name: string;
+			description: string;
+			active: boolean;
+			callable: boolean;
+			source?: unknown;
+			exposure?: string;
+			annotations?: unknown;
+		}>;
+		active: string[];
+	}> {
+		const response = await this.send({ type: "get_tools" });
+		return this.getData(response);
+	}
+
+	async setActiveTools(input: {
+		add?: string[];
+		remove?: string[];
+		tools?: string[];
+		persist?: boolean;
+	}): Promise<{ active: string[]; persisted: boolean }> {
+		const response = await this.send({ type: "set_active_tools", ...input });
+		return this.getData(response);
+	}
+
+	async getSkills(cwd?: string): Promise<ListSkillsResult> {
+		const response = await this.send({ type: "get_skills", cwd });
+		return this.getData(response);
+	}
+
+	async readSkillFile(name: string, file?: string): Promise<ReadSkillFileResult> {
+		const response = await this.send({ type: "read_skill_file", name, file });
+		return this.getData(response);
+	}
+
+	async saveSkill(input: {
+		name: string;
+		files?: Array<{ path: string; content: string }>;
+		content?: string;
+		scope?: "user" | "project";
+		reload?: boolean;
+	}): Promise<SaveSkillResult> {
+		const response = await this.send({ type: "save_skill", ...input });
+		return this.getData(response);
+	}
+
+	async deleteSkill(input: {
+		name: string;
+		scope?: "user" | "project";
+		reload?: boolean;
+	}): Promise<{ deleted: true }> {
+		const response = await this.send({ type: "delete_skill", ...input });
+		return this.getData(response);
+	}
+
+	async getExtensions(cwd?: string): Promise<ExtensionsSnapshot> {
+		const response = await this.send({ type: "get_extensions", cwd });
+		return this.getData(response);
+	}
+
+	async setExtensionEnabled(input: {
+		name?: string;
+		path?: string;
+		enabled: boolean;
+		scope?: "user" | "project";
+	}): Promise<SetExtensionEnabledResult> {
+		const response = await this.send({ type: "set_extension_enabled", ...input });
+		return this.getData(response);
+	}
+
+	async reloadResources(): Promise<{
+		reloaded: true;
+		diagnostics: Array<{ type: string; message: string; path?: string }>;
+	}> {
+		const response = await this.send({ type: "reload_resources" });
+		return this.getData(response);
+	}
+
+	async installPackage(source: string, scope?: "user" | "project") {
+		const response = await this.send({ type: "install_package", source, scope });
+		return this.getData<{ source: string; installedPath?: string; settings: unknown }>(response);
+	}
+
+	async removePackage(source: string, scope?: "user" | "project") {
+		const response = await this.send({ type: "remove_package", source, scope });
+		return this.getData<{ removed: boolean; source: string }>(response);
+	}
+
+	async updatePackages(source?: string) {
+		const response = await this.send({ type: "update_packages", source });
+		return this.getData<{ updated: string[] }>(response);
+	}
+
+	async checkPackageUpdates() {
+		const response = await this.send({ type: "check_package_updates" });
+		return this.getData<{ updates: unknown[] }>(response);
+	}
+
+	async getMcpServers(cwd?: string): Promise<McpServersResult> {
+		const response = await this.send({ type: "get_mcp_servers", cwd });
+		return this.getData(response);
+	}
+
+	async saveMcpServer(
+		name: string,
+		config: Record<string, unknown>,
+		scope?: "user" | "project",
+	): Promise<McpServerSummary> {
+		const response = await this.send({ type: "save_mcp_server", name, config, scope });
+		return this.getData(response);
+	}
+
+	async deleteMcpServer(name: string, scope?: "user" | "project"): Promise<{ deleted: true; name: string }> {
+		const response = await this.send({ type: "delete_mcp_server", name, scope });
+		return this.getData(response);
+	}
+
+	async setMcpServerEnabled(name: string, enabled: boolean, scope?: "user" | "project"): Promise<McpServerSummary> {
+		const response = await this.send({ type: "set_mcp_server_enabled", name, enabled, scope });
+		return this.getData(response);
+	}
+
+	async testMcpServer(input: { name?: string; config?: Record<string, unknown> }): Promise<TestMcpServerResult> {
+		const response = await this.send({ type: "test_mcp_server", ...input });
+		return this.getData(response);
+	}
+
+	async getPromptConfig(cwd?: string): Promise<PromptConfigResult> {
+		const response = await this.send({ type: "get_prompt_config", cwd });
+		return this.getData(response);
+	}
+
+	async setPromptConfig(input: {
+		scope: "user" | "project";
+		systemPrompt?: string | null;
+		appendSystemPrompt?: string | null;
+	}): Promise<WritePromptConfigResult> {
+		const response = await this.send({ type: "set_prompt_config", ...input });
+		return this.getData(response);
+	}
+
+	async getVersion(): Promise<VersionInfo> {
+		const response = await this.send({ type: "get_version" });
+		return this.getData(response);
+	}
+
+	async getStats(
+		options: { cwd?: string; scope?: "cwd" | "all"; since?: string } = {},
+	): Promise<AggregateStatsResult> {
+		const response = await this.send({ type: "get_stats", ...options });
+		return this.getData(response);
+	}
+
+	async getDiagnostics() {
+		const response = await this.send({ type: "get_diagnostics" });
+		return this.getData<{
+			runtime: Array<{ type: string; message: string }>;
+			extensions: { errors: unknown[]; warnings: unknown[] };
+			resources: { skills: unknown[] };
+			session: { modelFallbackMessage?: string };
+			settings: { errors: unknown[] };
+		}>(response);
+	}
+
+	async getLogs(
+		input: { source?: "webui" | "debug" | "cron"; lines?: number; since?: string } = {},
+	): Promise<ReadLogsResult> {
+		const response = await this.send({ type: "get_logs", ...input });
+		return this.getData(response);
+	}
+
+	async getCronJobs(kind?: string) {
+		const response = await this.send({ type: "get_cron_jobs", kind });
+		return this.getData<{ jobs: unknown[]; daemon: { pid?: number; running: boolean } }>(response);
+	}
+
+	async saveCronJob(job: Record<string, unknown>) {
+		const response = await this.send({ type: "save_cron_job", job });
+		return this.getData<{ job: unknown }>(response);
+	}
+
+	async deleteCronJob(id: string) {
+		const response = await this.send({ type: "delete_cron_job", jobId: id });
+		return this.getData<{ deleted: true; id: string }>(response);
+	}
+
+	async runCronJob(id: string) {
+		const response = await this.send({ type: "run_cron_job", jobId: id });
+		return this.getData<{ started: true; id: string }>(response);
+	}
+
+	async listBackups(): Promise<{ backups: BackupManifest[] }> {
+		const response = await this.send({ type: "list_backups" });
+		return this.getData(response);
+	}
+
+	async createBackup(input: { includes?: string[]; note?: string } = {}): Promise<{ backup: BackupManifest }> {
+		const response = await this.send({ type: "create_backup", ...input });
+		return this.getData(response);
+	}
+
+	async restoreBackup(name: string): Promise<{ restored: string[]; restartRequired: true; safetyBackup: string }> {
+		const response = await this.send({ type: "restore_backup", name });
+		return this.getData(response);
+	}
+
+	async deleteBackup(name: string): Promise<{ deleted: true; name: string }> {
+		const response = await this.send({ type: "delete_backup", name });
+		return this.getData(response);
 	}
 
 	// =========================================================================
