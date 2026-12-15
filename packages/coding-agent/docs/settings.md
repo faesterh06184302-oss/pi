@@ -161,10 +161,43 @@ Resource paths in user settings resolve from the agent directory. Paths in proje
 | `prompts` | `string[]` | `[]` | Prompt-template files or directories. |
 | `themes` | `string[]` | `[]` | Theme files or directories. |
 | `enableSkillCommands` | boolean | `true` | Register skills as `/skill:name` commands. |
+| `profiles` | object | `{}` | Named agent profiles selected with `--profile <name>`. See [Agent profiles](#agent-profiles). |
 
 Resource arrays support glob exclusions with `!pattern`, exact inclusion with `+path`, and exact exclusion with `-path`. Pi loads resources listed in both user-level and project settings.
 
 The built-in extensions are named `builtin:mcp`, `builtin:llama.cpp`, `builtin:codemode`, and `builtin:tool-search` in `extensions`. They load by default; `-builtin:mcp` disables one. A `+builtin:<name>` or `-builtin:<name>` entry in project settings overrides the user setting. `pi config` lists them under Built-in. `--no-extensions` disables them too, and `-e builtin:<name>` loads one explicitly.
+
+<a id="agent-profiles"></a>
+
+### Agent profiles
+
+`profiles` maps a name to a reusable bundle of resource restrictions, applied with `--profile <name>`:
+
+| Field | Type | Description |
+|---|---|---|
+| `tools` | `string[]` | Tool allowlist, same syntax as `--tools`. |
+| `excludeTools` | `string[]` | Tool denylist applied after `tools`, same as `--exclude-tools`. |
+| `extensions` | `string[]` | Extension allowlist: only the listed entries load. Bare names resolve under `<agent-dir>/extensions/<name>` (directory or `.ts` file); paths and `builtin:<name>` pass through. |
+| `skills` | `string[]` | Skill allowlist: only the listed entries load. Bare names resolve under `<agent-dir>/skills/<name>`. |
+| `noBuiltinTools` | boolean | Same as `--no-builtin-tools`. |
+| `noMcp` | boolean | Same as `--no-mcp`. |
+
+`extensions` and `skills`, when present, switch discovery off for the run (like `--no-extensions` / `--no-skills`) and load only the listed entries. Explicit `--tools` on the command line wins over `profile.tools`; `profile.excludeTools` are appended to `--exclude-tools`.
+
+```json
+{
+  "profiles": {
+    "chat": {
+      "tools": ["read", "memory_*"],
+      "extensions": ["memory"],
+      "skills": ["notes"],
+      "noMcp": true
+    }
+  }
+}
+```
+
+Profiles live in the standard settings file: the RPC commands `get_profiles`, `set_profile`, and `delete_profile` (and their SDK exports) edit them by name, and `get_settings` / `update_settings` see the same `profiles` object.
 
 ## Updates and warnings
 

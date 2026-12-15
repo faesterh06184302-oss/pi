@@ -77,6 +77,23 @@ export {
 	writePromptConfig,
 } from "./core/api/prompt-config.ts";
 export {
+	type AgentProfile,
+	applyProfileToArgs,
+	type DeleteProfileInput,
+	type DeleteProfileResult,
+	deleteProfile,
+	getProfiles,
+	type ProfileDiagnostic,
+	type ProfilesApiOptions,
+	type ProfilesSnapshot,
+	type ResolvedProfile,
+	resolveProfile,
+	type SetProfileInput,
+	type SetProfileResult,
+	setProfile,
+	validateAgentProfile,
+} from "./core/api/profiles.ts";
+export {
 	listProvidersSnapshot,
 	type ProviderInput,
 	type ProviderModelSummary,

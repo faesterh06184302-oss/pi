@@ -230,6 +230,38 @@ const SkillsInputSchema = Type.Union(
 	{ description: "Local skill file paths or directories." },
 );
 
+/**
+ * A named agent profile (see the --profile CLI flag): a reusable bundle of
+ * resource restrictions. Selecting it applies the same values as the matching
+ * CLI flags. `extensions` and `skills`, when present, are allowlists: only the
+ * listed entries load (extension/skill discovery is switched off for that run).
+ */
+const AgentProfileSchema = Type.Object({
+	tools: Type.Optional(
+		Type.Array(Type.String(), {
+			description: "Tool allowlist (same syntax as --tools: exact names, +name/-name, or wildcard patterns).",
+		}),
+	),
+	excludeTools: Type.Optional(
+		Type.Array(Type.String(), { description: "Tool denylist, applied after `tools` (same syntax as --exclude-tools)." }),
+	),
+	extensions: Type.Optional(
+		Type.Array(Type.String(), {
+			description:
+				"Extension allowlist. Bare names resolve under <agentDir>/extensions (directory or .ts file); other entries are paths.",
+		}),
+	),
+	skills: Type.Optional(
+		Type.Array(Type.String(), {
+			description: "Skill allowlist. Bare names resolve under <agentDir>/skills/<name>; other entries are paths.",
+		}),
+	),
+	noBuiltinTools: Type.Optional(
+		Type.Boolean({ description: "Keep extension/custom tools but disable built-in tools (same as --no-builtin-tools)." }),
+	),
+	noMcp: Type.Optional(Type.Boolean({ description: "Disable built-in MCP support (same as --no-mcp)." })),
+});
+
 export const SettingsSchema = Type.Object(
 	{
 		$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
@@ -343,6 +375,11 @@ export const SettingsSchema = Type.Object(
 			}),
 		),
 		skills: Type.Optional(SkillsInputSchema),
+		profiles: Type.Optional(
+			Type.Record(Type.String(), AgentProfileSchema, {
+				description: "Named agent profiles selected with --profile <name>.",
+			}),
+		),
 		prompts: Type.Optional(
 			Type.Array(Type.String(), { description: "Local prompt template file paths or directories." }),
 		),

@@ -15,6 +15,12 @@ import type { ReadLogsResult } from "../../core/api/logs.ts";
 import type { McpServerSummary, McpServersResult, TestMcpServerResult } from "../../core/api/mcp.ts";
 import type { PromptConfigResult, WritePromptConfigResult } from "../../core/api/prompt-config.ts";
 import type {
+	AgentProfile,
+	DeleteProfileResult,
+	ProfilesSnapshot,
+	SetProfileResult,
+} from "../../core/api/profiles.ts";
+import type {
 	ProvidersSnapshot,
 	RemoveProviderResult,
 	SaveProviderResult,
@@ -187,6 +193,18 @@ export type RpcCommand =
 			systemPrompt?: string | null;
 			appendSystemPrompt?: string | null;
 	  }
+
+	// Standard pi API: agent profiles (settings.json -> profiles)
+	| { id?: string; type: "get_profiles"; cwd?: string }
+	| {
+			id?: string;
+			type: "set_profile";
+			name: string;
+			profile: AgentProfile;
+			scope?: "user" | "project";
+			cwd?: string;
+	  }
+	| { id?: string; type: "delete_profile"; name: string; scope?: "user" | "project"; cwd?: string }
 
 	// Standard pi API: stats, diagnostics, logs, backups
 	| { id?: string; type: "get_version" }
@@ -525,6 +543,11 @@ export type RpcResponse =
 			success: true;
 			data: WritePromptConfigResult;
 	  }
+
+	// Standard pi API: agent profiles (settings.json -> profiles)
+	| { id?: string; type: "response"; command: "get_profiles"; success: true; data: ProfilesSnapshot }
+	| { id?: string; type: "response"; command: "set_profile"; success: true; data: SetProfileResult }
+	| { id?: string; type: "response"; command: "delete_profile"; success: true; data: DeleteProfileResult }
 
 	// Standard pi API: stats, diagnostics, logs, backups
 	| { id?: string; type: "response"; command: "get_version"; success: true; data: VersionInfo }

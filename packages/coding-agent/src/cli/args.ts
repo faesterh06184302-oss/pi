@@ -29,6 +29,8 @@ export interface Args {
 	fork?: string;
 	sessionDir?: string;
 	models?: string[];
+	/** Named agent profile from settings.json (`profiles`). */
+	profile?: string;
 	tools?: string[];
 	excludeTools?: string[];
 	noTools?: boolean;
@@ -79,6 +81,7 @@ export function normalizeSessionName(value: string): string | undefined {
 // more access. The other flags either live in the session (model, thinking level, name), pick the session, are
 // cosmetic, or are secrets (--api-key) a terminal must not store.
 const RESUME_FLAGS = new Set([
+	"--profile",
 	"--tools",
 	"-t",
 	"--exclude-tools",
@@ -188,6 +191,14 @@ export function parseArgs(args: string[]): Args {
 				.split(",")
 				.map((s) => s.trim())
 				.filter((pattern) => pattern.length > 0);
+		} else if (arg === "--profile") {
+			const profile = args[i + 1];
+			if (profile === undefined || profile.startsWith("-")) {
+				result.diagnostics.push({ type: "error", message: "--profile requires a profile name" });
+			} else {
+				i++;
+				result.profile = profile;
+			}
 		} else if (arg === "--no-tools" || arg === "-nt") {
 			result.noTools = true;
 		} else if (arg === "--no-builtin-tools" || arg === "-nbt") {
@@ -366,6 +377,7 @@ ${chalk.bold("Options:")}
   --name, -n <name>              Set session display name
   --models <patterns>            Comma-separated model patterns for Ctrl+P cycling
                                  Supports globs (anthropic/*, *sonnet*) and fuzzy matching
+  --profile <name>               Apply a named agent profile from settings.json (profiles.<name>)
   --no-tools, -nt                Disable all tools by default (built-in and extension)
   --no-builtin-tools, -nbt       Disable built-in tools by default but keep extension/custom tools enabled
   --tools, -t <tools>            Comma-separated allowlist of tool names or patterns (*) to enable

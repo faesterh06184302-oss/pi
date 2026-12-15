@@ -858,3 +858,25 @@ Model commands return the complete configured model definition. Costs are in US 
 ```
 
 For model configuration, see [Configure a compatible endpoint](models.md#configure-a-compatible-endpoint). For TypeScript, use the exported `Model` type from `@earendil-works/pi-ai`.
+
+## Standard pi API commands
+
+In addition to the session commands above, this fork adds standard API commands (all use the same `{id, type, …}` request and `{id, type: "response", command, success, data|error}` response envelope, with camelCase data):
+
+| Command | Request fields | Data |
+|---|---|---|
+| `list_sessions` / `rename_session` / `delete_session` | `scope?`, `cwd?`, `limit?` / `sessionPath`, `name` / `sessionPath` | session summaries |
+| `get_settings` / `update_settings` | — / `scope?`, `patch` | settings snapshot / applied, ignored, diagnostics |
+| `get_profiles` / `set_profile` / `delete_profile` | — / `name`, `profile`, `scope?` / `name`, `scope?` | profiles from `settings.json` (`profiles.<name>`) |
+| `get_providers` / `save_provider` / `delete_provider` / `test_provider` / `set_default_model` / `set_provider_credential` | see `core/api/providers.ts` | provider summaries (secrets redacted) |
+| `get_tools` / `set_active_tools` | — / `tools`, or `add`/`remove` | tool names and definitions |
+| `get_skills` / `read_skill_file` / `save_skill` / `delete_skill` | `name`, `path`, `content`, `scope?` | skill files |
+| `get_extensions` / `set_extension_enabled` / `reload_resources` / `install_package` / `remove_package` / `update_packages` / `check_package_updates` | `name`/`path`, `enabled`, `scope?`, `source?` | extensions snapshot / packages |
+| `get_mcp_servers` / `save_mcp_server` / `delete_mcp_server` / `set_mcp_server_enabled` / `test_mcp_server` | `name`, `config`, `scope?`, `enabled` | MCP server summaries (secrets redacted) |
+| `get_prompt_config` / `set_prompt_config` | — / `scope`, `systemPrompt?`, `appendSystemPrompt?` | prompt layers |
+| `get_version` / `get_stats` / `get_diagnostics` | — / `cwd?`, `scope?`, `since?` | version, aggregate stats, diagnostics |
+| `get_logs` | `source?`, `lines?`, `since?` | log lines |
+| `get_cron_jobs` / `save_cron_job` / `delete_cron_job` / `run_cron_job` | `kind?` / `job` / `jobId` | cron jobs, daemon status |
+| `list_backups` / `create_backup` / `restore_backup` / `delete_backup` | `includes?`, `note?` / `name` | backup manifests |
+
+Agent profiles (`profiles` in `settings.json`) are applied to a session with `pi --profile <name>`; see [Agent profiles](settings.md#agent-profiles).

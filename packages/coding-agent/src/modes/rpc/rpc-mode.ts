@@ -32,6 +32,7 @@ import {
 	writeMcpServer,
 } from "../../core/api/mcp.ts";
 import { readPromptConfig, writePromptConfig } from "../../core/api/prompt-config.ts";
+import { deleteProfile, getProfiles, setProfile } from "../../core/api/profiles.ts";
 import {
 	listProvidersSnapshot,
 	removeProviderConfig,
@@ -1190,6 +1191,43 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 				);
 				await session.reload();
 				return success(id, "set_prompt_config", result);
+			}
+
+			// =================================================================
+			// Standard pi API: agent profiles (settings.json -> profiles)
+			// =================================================================
+
+			case "get_profiles": {
+				const result = getProfiles({
+					cwd: session.sessionManager.getCwd(),
+					agentDir: runtimeHost.services.agentDir,
+					settingsManager: runtimeHost.services.settingsManager,
+				});
+				return success(id, "get_profiles", result);
+			}
+
+			case "set_profile": {
+				const result = await setProfile(
+					{ name: command.name, profile: command.profile, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "set_profile", result);
+			}
+
+			case "delete_profile": {
+				const result = await deleteProfile(
+					{ name: command.name, scope: command.scope },
+					{
+						cwd: session.sessionManager.getCwd(),
+						agentDir: runtimeHost.services.agentDir,
+						settingsManager: runtimeHost.services.settingsManager,
+					},
+				);
+				return success(id, "delete_profile", result);
 			}
 
 			// =================================================================

@@ -39,6 +39,7 @@ import { selectSession } from "./cli/session-picker.ts";
 import { shouldRunFirstTimeSetup, showFirstTimeSetup, showStartupSelector } from "./cli/startup-ui.ts";
 import { APP_NAME, ENV_SESSION_DIR, expandTildePath, getAgentDir, getPackageDir, VERSION } from "./config.ts";
 import { type CreateAgentSessionRuntimeFactory, createAgentSessionRuntime } from "./core/agent-session-runtime.ts";
+import { applyProfileToArgs } from "./core/api/profiles.ts";
 import {
 	type AgentSessionRuntimeDiagnostic,
 	createAgentSessionFromServices,
@@ -726,6 +727,16 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 
 	const startupSettingsManager = SettingsManager.create(cwd, agentDir);
 	const startupSettingsDiagnostics = collectSettingsDiagnostics(startupSettingsManager);
+	if (parsed.profile) {
+		const profileDiagnostics = applyProfileToArgs(parsed, { cwd, agentDir, settingsManager: startupSettingsManager });
+		for (const diagnostic of profileDiagnostics) {
+			const color = diagnostic.type === "error" ? chalk.red : chalk.yellow;
+			console.error(color(`${diagnostic.type === "error" ? "Error" : "Warning"}: ${diagnostic.message}`));
+		}
+		if (profileDiagnostics.some((diagnostic) => diagnostic.type === "error")) {
+			process.exit(1);
+		}
+	}
 
 	// Experimental first-time setup: analytics opt-in.
 	// Runs before any runtime services are created so the chosen settings apply everywhere.

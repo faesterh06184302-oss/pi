@@ -14,6 +14,12 @@ import type { ReadLogsResult } from "../../core/api/logs.ts";
 import type { McpServerSummary, McpServersResult, TestMcpServerResult } from "../../core/api/mcp.ts";
 import type { PromptConfigResult, WritePromptConfigResult } from "../../core/api/prompt-config.ts";
 import type {
+	AgentProfile,
+	DeleteProfileResult,
+	ProfilesSnapshot,
+	SetProfileResult,
+} from "../../core/api/profiles.ts";
+import type {
 	ProvidersSnapshot,
 	RemoveProviderResult,
 	SaveProviderResult,
@@ -688,6 +694,26 @@ export class RpcClient {
 		options: { cwd?: string; scope?: "cwd" | "all"; since?: string } = {},
 	): Promise<AggregateStatsResult> {
 		const response = await this.send({ type: "get_stats", ...options });
+		return this.getData(response);
+	}
+
+	async getProfiles(cwd?: string): Promise<ProfilesSnapshot> {
+		const response = await this.send({ type: "get_profiles", cwd });
+		return this.getData(response);
+	}
+
+	async setProfile(input: {
+		name: string;
+		profile: AgentProfile;
+		scope?: "user" | "project";
+		cwd?: string;
+	}): Promise<SetProfileResult> {
+		const response = await this.send({ type: "set_profile", ...input });
+		return this.getData(response);
+	}
+
+	async deleteProfile(input: { name: string; scope?: "user" | "project"; cwd?: string }): Promise<DeleteProfileResult> {
+		const response = await this.send({ type: "delete_profile", ...input });
 		return this.getData(response);
 	}
 
