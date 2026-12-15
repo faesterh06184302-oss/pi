@@ -68,6 +68,8 @@ export function getSettingsSnapshot(options: SettingsApiOptions = {}): SettingsS
 export interface UpdateSettingsInput {
 	scope?: "user" | "project";
 	patch: Record<string, unknown>;
+	cwd?: string;
+	agentDir?: string;
 }
 
 export interface UpdateSettingsResult {
@@ -83,7 +85,11 @@ export async function updateSettings(
 ): Promise<UpdateSettingsResult> {
 	if (!isRecord(input.patch)) throw new Error("update_settings requires an object patch");
 	const scope: SettingsScope = input.scope === "project" ? "project" : "global";
-	const { agentDir, settingsManager } = resolveOptions(options);
+	const { agentDir, settingsManager } = resolveOptions({
+		cwd: options.cwd ?? input.cwd,
+		agentDir: options.agentDir ?? input.agentDir,
+		settingsManager: options.settingsManager,
+	});
 	const { applied, ignored } = settingsManager.updateSettings(
 		input.patch as Parameters<SettingsManager["updateSettings"]>[0],
 		scope,
